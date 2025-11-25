@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全球机器人销售网络看板 | Global Robot Sales Network</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 Three.js (更换为 unpkg 源) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <!-- 引入 OrbitControls (确保版本匹配) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- 引入 Tween.js 用于平滑动画 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Courier New', Courier, monospace; }
+        
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0a0a; }
+        ::-webkit-scrollbar-thumb { background: #00f0ff; border-radius: 3px; }
+
+        /* 全息风格文字发光效果 */
+        .holo-text {
+            text-shadow: 0 0 5px #00f0ff, 0 0 10px #00f0ff;
+        }
+        .holo-border {
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.3), inset 0 0 20px rgba(0, 240, 255, 0.1);
+            border: 1px solid rgba(0, 240, 255, 0.5);
+        }
+        .holo-card {
+            background: rgba(0, 10, 20, 0.85);
+            backdrop-filter: blur(4px);
+        }
+
+        /* 动画 */
+        @keyframes scanline {
+            0% { top: 0%; }
+            100% { top: 100%; }
+        }
+        .scanline-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.3;
+        }
+        
+        /* 绝对定位的 UI 层 */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; /* 让鼠标事件穿透到 Canvas */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        
+        .interactive-panel {
+            pointer-events: auto; /* 恢复面板的鼠标交互 */
+        }
+
+        /* 悬浮提示框 */
+        #tooltip {
+            position: absolute;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 1000;
+            transform: translate(-50%, -120%);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D 画布容器 -->
+    <div id="canvas-container" class="absolute inset-0 z-0"></div>
+
+    <!-- 视觉特效：扫描线 -->
+    <div class="scanline-overlay"></div>
+
+    <!-- 悬浮 Tooltip -->
+    <div id="tooltip" class="holo-card holo-border p-3 rounded text-cyan-400 text-sm w-48">
+        <h3 id="tt-country" class="font-bold text-white text-lg mb-1">Country</h3>
+        <div class="flex justify-between"><span>销量:</span> <span id="tt-sales" class="text-white">0</span></div>
+        <div class="flex justify-between"><span>主力机型:</span> <span id="tt-model" class="text-yellow-400">N/A</span></div>
+    </div>
+
+    <!-- UI 层 -->
+    <div id="ui-layer" class="p-6">
+        
+        <!-- 顶部：标题栏 -->
+        <header class="flex justify-between items-start interactive-panel">
+            <div class="bg-black/60 p-4 border-l-4 border-cyan-500 holo-border">
+                <h1 class="text-3xl font-bold text-white tracking-widest holo-text">APEX ROBOTICS</h1>
+                <p class="text-cyan-400 text-xs mt-1">GLOBAL SALES NETWORK MONITOR /// LIVE</p>
+            </div>
+            
+            <!-- 实时数据概览 -->
+            <div class="flex gap-4">
+                <div class="bg-black/60 p-3 text-center holo-border min-w-[120px]">
+                    <div class="text-xs text-gray-400">总装机量</div>
+                    <div class="text-2xl font-bold text-cyan-400" id="total-units">0</div>
+                </div>
+                <div class="bg-black/60 p-3 text-center holo-border min-w-[120px]">
+                    <div class="text-xs text-gray-400">今日订单</div>
+                    <div class="text-2xl font-bold text-green-400">+1,240</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 中间区域留空给地球展示 -->
+
+        <!-- 底部区域：左右面板 -->
+        <div class="flex justify-between items-end h-1/2 pb-6 gap-6">
+            
+            <!-- 左下角：机器人型号占比 (模拟雷达/饼图) -->
+            <div class="interactive-panel w-80 bg-black/80 holo-border p-4 h-64 flex flex-col">
+                <h2 class="text-white font-bold border-b border-gray-700 pb-2 mb-2 flex justify-between">
+                    <span>机型分布</span>
+                    <span class="text-xs text-cyan-500 animate-pulse">SYNCING...</span>
+                </h2>
+                <div class="flex-1 overflow-y-auto space-y-3" id="model-list">
+                    <!-- JS 将填充这里 -->
+                </div>
+            </div>
+
+            <!-- 底部中央：实时战报 -->
+            <div class="interactive-panel flex-1 mx-4 bg-black/60 holo-border p-2 flex items-center overflow-hidden h-12">
+                <div class="text-red-500 font-bold mr-2 text-sm px-2 border-r border-gray-600">LATEST</div>
+                <div class="overflow-hidden relative w-full h-full">
+                    <div id="ticker-content" class="absolute whitespace-nowrap text-cyan-300 text-sm pt-1" style="animation: scroll-left 20s linear infinite;">
+                        <!-- JS 填充 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右下角：国家排行榜 -->
+            <div class="interactive-panel w-80 bg-black/80 holo-border p-4 h-96 flex flex-col">
+                <h2 class="text-white font-bold border-b border-gray-700 pb-2 mb-2">全球热销榜 TOP 10</h2>
+                <div class="flex-1 overflow-y-auto pr-2" id="leaderboard">
+                    <!-- JS 将填充这里 -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <style>
+        @keyframes scroll-left {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+    </style>
+
+<script>
+    /**
+     * =================================================
+     * 1. 数据配置中心 (USER DATA CONFIG)
+     * 您可以在这里修改数据
+     * =================================================
+     */
+    const GLOBAL_SALES_DATA = [
+        // lat: 纬度, lon: 经度, sales: 销量, country: 国家名, model: 热销型号
+        { country: "中国 (CN)", lat: 35.8617, lon: 104.1954, sales: 8540, model: "T-800 Builder" },
+        { country: "美国 (USA)", lat: 37.0902, lon: -95.7129, sales: 7230, model: "Cyber-Dog" },
+        { country: "德国 (DE)", lat: 51.1657, lon: 10.4515, sales: 4120, model: "Kuka-X" },
+        { country: "日本 (JP)", lat: 36.2048, lon: 138.2529, sales: 3890, model: "Asimo-Pro" },
+        { country: "巴西 (BR)", lat: -14.2350, lon: -51.9253, sales: 2100, model: "Agri-Bot" },
+        { country: "澳大利亚 (AU)", lat: -25.2744, lon: 133.7751, sales: 1850, model: "Mining-Gear" },
+        { country: "印度 (IN)", lat: 20.5937, lon: 78.9629, sales: 3200, model: "Service-V1" },
+        { country: "英国 (UK)", lat: 55.3781, lon: -3.4360, sales: 2900, model: "Butler-3000" },
+        { country: "俄罗斯 (RU)", lat: 61.5240, lon: 105.3188, sales: 1500, model: "Heavy-Lifter" },
+        { country: "南非 (ZA)", lat: -30.5595, lon: 22.9375, sales: 980, model: "Guard-Sentry" },
+        { country: "阿联酋 (UAE)", lat: 23.4241, lon: 53.8478, sales: 1200, model: "Lux-Droid" },
+        { country: "新加坡 (SG)", lat: 1.3521, lon: 103.8198, sales: 2400, model: "Medi-Care" }
+    ];
+
+    const MODEL_STATS = [
+        { name: "T-800 Builder", count: 12000, color: "bg-blue-500" },
+        { name: "Service-V1", count: 8500, color: "bg-green-500" },
+        { name: "Cyber-Dog", count: 6200, color: "bg-purple-500" },
+        { name: "Mining-Gear", count: 3100, color: "bg-yellow-500" }
+    ];
+
+    const TICKER_MESSAGES = [
+        "刚刚：上海分部签署 50 台 T-800 订单",
+        "系统：北美服务器负载 45%，运行正常",
+        "警报：南极科考站请求维修机器人支援",
+        "快讯：新款 S-2 服务型机器人本月销量突破 1000 台",
+        "刚刚：柏林工厂产线升级完成"
+    ];
+
+    /**
+     * =================================================
+     * 2. UI 逻辑 (UI LOGIC)
+     * =================================================
+     */
+    
+    // 填充排行榜
+    function initUI() {
+        const leaderboardEl = document.getElementById('leaderboard');
+        const sortedData = [...GLOBAL_SALES_DATA].sort((a, b) => b.sales - a.sales);
+        
+        // 更新总数
+        const total = sortedData.reduce((sum, item) => sum + item.sales, 0);
+        document.getElementById('total-units').innerText = total.toLocaleString();
+
+        sortedData.forEach((item, index) => {
+            const div = document.createElement('div');
+            div.className = "flex items-center justify-between p-2 mb-1 hover:bg-cyan-900/30 cursor-pointer transition border-b border-gray-800";
+            div.innerHTML = `
+                <div class="flex items-center">
+                    <span class="font-bold text-cyan-500 w-6">${index + 1}</span>
+                    <span class="text-gray-200 text-sm">${item.country}</span>
+                </div>
+                <span class="text-white font-mono font-bold">${item.sales}</span>
+            `;
+            // 点击排行榜跳转地球视角
+            div.onclick = () => focusOnCountry(item.lat, item.lon);
+            leaderboardEl.appendChild(div);
+        });
+
+        // 填充机型分布
+        const modelListEl = document.getElementById('model-list');
+        const maxModel = Math.max(...MODEL_STATS.map(m => m.count));
+        
+        MODEL_STATS.forEach(m => {
+            const widthPercent = (m.count / maxModel) * 100;
+            const div = document.createElement('div');
+            div.className = "text-sm";
+            div.innerHTML = `
+                <div class="flex justify-between text-gray-400 text-xs mb-1">
+                    <span>${m.name}</span>
+                    <span>${m.count.toLocaleString()}</span>
+                </div>
+                <div class="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
+                    <div class="${m.color} h-full" style="width: ${widthPercent}%"></div>
+                </div>
+            `;
+            modelListEl.appendChild(div);
+        });
+
+        // 填充跑马灯
+        const tickerEl = document.getElementById('ticker-content');
+        tickerEl.innerText = TICKER_MESSAGES.join("  ///  ") + "  ///  " + TICKER_MESSAGES.join("  ///  ");
+    }
+
+    /**
+     * =================================================
+     * 3. 3D 引擎 (THREE.JS ENGINE)
+     * =================================================
+     */
+    let scene, camera, renderer, controls, earthGroup;
+    let raycaster, mouse;
+    const earthRadius = 5;
+    // 需要确保 THREE 加载完成后再初始化
+    // 移除全局直接调用，改用 window.onload
+
+    function initThree() {
+        // 确保 THREE 存在
+        if (typeof THREE === 'undefined') {
+            console.error("THREE.js failed to load");
+            return;
+        }
+
+        const container = document.getElementById('canvas-container');
+
+        // Scene
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.02); // 黑色雾气增强深空感
+
+        // Camera
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 8, 18);
+
+        // Renderer
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // Controls
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.8;
+        controls.minDistance = 8;
+        controls.maxDistance = 30;
+
+        // --- 创建地球 ---
+        earthGroup = new THREE.Group();
+        scene.add(earthGroup);
+
+        // 1. 线框地球 (Wireframe)
+        const geometry = new THREE.IcosahedronGeometry(earthRadius, 2); // 分段数2保证一定是多边形感
+        // 为线框添加颜色渐变材质是比较高级的操作，这里用基础材质
+        const wireframeMat = new THREE.MeshBasicMaterial({ 
+            color: 0x0044ff, 
+            wireframe: true, 
+            transparent: true, 
+            opacity: 0.3 
+        });
+        const earthWire = new THREE.Mesh(geometry, wireframeMat);
+        earthGroup.add(earthWire);
+
+        // 2. 实心内核 (Core) - 遮挡背面的线
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0x000510 });
+        const earthCore = new THREE.Mesh(geometry, coreMat);
+        earthGroup.add(earthCore);
+
+        // 3. 点阵表面 (Dots) - 模拟城市节点
+        const particlesGeo = new THREE.IcosahedronGeometry(earthRadius, 4);
+        const particlesMat = new THREE.PointsMaterial({
+            color: 0x00ffff,
+            size: 0.05,
+            transparent: true,
+            opacity: 0.4
+        });
+        const earthPoints = new THREE.Points(particlesGeo, particlesMat);
+        earthGroup.add(earthPoints);
+
+        // 4. 大气层光晕 (Glow)
+        const glowGeo = new THREE.SphereGeometry(earthRadius * 1.2, 32, 32);
+        const glowMat = new THREE.ShaderMaterial({
+            uniforms: { 
+                c: { type: "f", value: 0.1 },
+                p: { type: "f", value: 2.0 }, // 强度
+                glowColor: { type: "c", value: new THREE.Color(0x00aaff) },
+                viewVector: { type: "v3", value: camera.position }
+            },
+            vertexShader: `
+                uniform vec3 viewVector;
+                varying float intensity;
+                void main() {
+                    vec3 vNormal = normalize( normalMatrix * normal );
+                    vec3 vNormel = normalize( normalMatrix * viewVector );
+                    intensity = pow( 0.6 - dot(vNormal, vNormel), 4.0 );
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+                }
+            `,
+            fragmentShader: `
+                uniform vec3 glowColor;
+                varying float intensity;
+                void main() {
+                    vec3 glow = glowColor * intensity;
+                    gl_FragColor = vec4( glow, 1.0 );
+                }
+            `,
+            side: THREE.BackSide,
+            blending: THREE.AdditiveBlending,
+            transparent: true
+        });
+        const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+        earthGroup.add(glowMesh);
+        
+        // 动态更新 Shader 中的 viewVector
+        earthGroup.userData.glowMesh = glowMesh;
+
+        // --- 添加数据柱 ---
+        createDataPoints();
+
+        // --- 事件监听 ---
+        window.addEventListener('resize', onWindowResize, false);
+        document.addEventListener('mousemove', onMouseMove, false);
+        
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        // 开始动画循环
+        animate();
+    }
+
+    // 经纬度转 3D 坐标
+    function latLonToVector3(lat, lon, radius) {
+        const phi = (90 - lat) * (Math.PI / 180);
+        const theta = (lon + 180) * (Math.PI / 180);
+        const x = -(radius * Math.sin(phi) * Math.cos(theta));
+        const z = (radius * Math.sin(phi) * Math.sin(theta));
+        const y = (radius * Math.cos(phi));
+        return new THREE.Vector3(x, y, z);
+    }
+
+    // 创建销售数据柱
+    function createDataPoints() {
+        const maxSales = Math.max(...GLOBAL_SALES_DATA.map(d => d.sales));
+
+        GLOBAL_SALES_DATA.forEach(data => {
+            // 1. 计算位置
+            const pos = latLonToVector3(data.lat, data.lon, earthRadius);
+            
+            // 2. 柱体高度归一化
+            const height = (data.sales / maxSales) * 3 + 0.5; // 最小0.5，最大3.5
+            
+            // 3. 创建柱体 Geometry
+            const geometry = new THREE.CylinderGeometry(0.05, 0.05, height, 8);
+            geometry.translate(0, height / 2, 0); // 底部对齐原点
+            geometry.rotateX(Math.PI / 2); // 旋转以对齐法线方向
+            
+            const material = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+            const bar = new THREE.Mesh(geometry, material);
+            
+            // 4. 对齐方向
+            bar.position.copy(pos);
+            bar.lookAt(new THREE.Vector3(0,0,0)); // 朝向圆心
+            
+            // 5. 保存数据到对象中以便 Raycaster 获取
+            bar.userData = { isDataPoint: true, ...data };
+            
+            // 6. 添加到底座环
+            const ringGeo = new THREE.RingGeometry(0.1, 0.15, 16);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xff0055, side: THREE.DoubleSide });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.copy(pos);
+            ring.lookAt(new THREE.Vector3(0,0,0));
+            //稍微抬高一点避免z-fighting
+            ring.position.multiplyScalar(1.01); 
+
+            earthGroup.add(bar);
+            earthGroup.add(ring);
+        });
+    }
+
+    // 聚焦到特定国家
+    function focusOnCountry(lat, lon) {
+        // 停止自动旋转以便用户查看
+        controls.autoRotate = false;
+        setTimeout(() => { controls.autoRotate = true; }, 5000); // 5秒后恢复
+
+        const targetPos = latLonToVector3(lat, lon, 15); // 摄像机位置，半径更大
+        
+        // 使用 Tween 平滑移动摄像机
+        new TWEEN.Tween(camera.position)
+            .to({ x: targetPos.x, y: targetPos.y, z: targetPos.z }, 1500)
+            .easing(TWEEN.Easing.Cubic.Out)
+            .start();
+    }
+
+    function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function onMouseMove(event) {
+        // 计算鼠标坐标用于 Raycaster
+        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+        // 简单的 Tooltip 跟随
+        const tooltip = document.getElementById('tooltip');
+        if(tooltip.style.opacity > 0) {
+            tooltip.style.left = event.clientX + 'px';
+            tooltip.style.top = event.clientY + 'px';
+        }
+    }
+
+    function animate(time) {
+        requestAnimationFrame(animate);
+        TWEEN.update(time);
+        controls.update();
+
+        // 更新大气层 Shader 的视角
+        if (earthGroup.userData.glowMesh) {
+            earthGroup.userData.glowMesh.material.uniforms.viewVector.value = new THREE.Vector3().subVectors(camera.position, earthGroup.userData.glowMesh.position);
+        }
+
+        // Raycaster 检测悬停
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(earthGroup.children);
+        
+        const tooltip = document.getElementById('tooltip');
+        let found = false;
+
+        for (let i = 0; i < intersects.length; i++) {
+            const obj = intersects[i].object;
+            if (obj.userData && obj.userData.isDataPoint) {
+                found = true;
+                // 显示 Tooltip
+                tooltip.style.opacity = 1;
+                document.getElementById('tt-country').innerText = obj.userData.country;
+                document.getElementById('tt-sales').innerText = obj.userData.sales.toLocaleString();
+                document.getElementById('tt-model').innerText = obj.userData.model;
+                
+                // 悬停变色
+                if(obj.material.color.getHex() !== 0x00ff00) {
+                   obj.currentHex = obj.material.color.getHex();
+                   obj.material.color.setHex(0x00ff00);
+                }
+            }
+        }
+
+        // 如果没有悬停到物体，恢复颜色并隐藏 Tooltip
+        if (!found) {
+            tooltip.style.opacity = 0;
+            earthGroup.children.forEach(child => {
+                if (child.userData.isDataPoint && child.currentHex) {
+                    child.material.color.setHex(0xff0055); // 恢复红色
+                    child.currentHex = null;
+                }
+            });
+        }
+
+        renderer.render(scene, camera);
+    }
+
+    // 初始化
+    initUI();
+    
+    // 等待 window load 确保库加载完毕
+    window.onload = function() {
+        initThree();
+    };
+
+</script>
+</body>
+</html>
